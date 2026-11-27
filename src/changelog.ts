@@ -10,7 +10,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.15.2',
+    notes: {
+      en: ['Fixed: updating AnyScan no longer deletes the offline data of other apps on the same website'],
+      zh: ['修正：AnyScan 更新时不会再删掉同一网址下其他 App 的离线资料'],
+      ms: ['Dibaiki: kemas kini AnyScan tidak lagi memadam data luar talian aplikasi lain di laman web yang sama'],
+    },
+  },
+  {
     version: '1.15.1',
+    released: '2026-11-09T10:08:00Z',
     notes: {
       en: [
         'Fixed: on some Android phones the camera looked zoomed in. On phones with several back lenses, the browser sometimes opened the telephoto or wide-angle lens; AnyScan now opens the main lens',

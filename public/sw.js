@@ -17,8 +17,9 @@ self.addEventListener('message', (e) => {
 })
 
 self.addEventListener('activate', (e) => {
+  // Every app on the same github.io site shares one cache storage: delete only our own old caches.
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== OCR_CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('anyscan-') && k !== CACHE && k !== OCR_CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   )
 })
 
