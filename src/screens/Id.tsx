@@ -159,7 +159,6 @@ export function IdPhotoScreen({ file }: { file: File }) {
   const [sizeId, setSizeId] = useState<(typeof PHOTO_SIZES)[number]['id']>('my')
   const [zoom, setZoom] = useState(1)
   const [off, setOff] = useState({ x: 0, y: 0 }) // centre offset in source px
-  const [bg, setBg] = useState('#ffffff')
   const [paper, setPaper] = useState<Paper>('a4')
   const [copies, setCopies] = useState(1)
   const [copiesText, setCopiesText] = useState('1')
@@ -192,7 +191,7 @@ export function IdPhotoScreen({ file }: { file: File }) {
     const outH = Math.round(outW / ratio)
     const c = createCanvas(outW, outH)
     const ctx = ctx2d(c)
-    ctx.fillStyle = bg
+    ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, outW, outH)
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(src!, v.x, v.y, v.w, v.h, 0, 0, outW, outH)
@@ -207,7 +206,7 @@ export function IdPhotoScreen({ file }: { file: File }) {
     pc.height = r.height
     ctx2d(pc).drawImage(r, 0, 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src, zoom, off, sizeId, bg])
+  }, [src, zoom, off, sizeId])
 
   /** One 300 dpi canvas per sheet, with the copies at actual size and a faint outline to cut along. */
   const renderSheets = (): HTMLCanvasElement[] => {
@@ -233,7 +232,7 @@ export function IdPhotoScreen({ file }: { file: File }) {
 
   // Built files are kept so that a second tap can share them (iOS only opens the share sheet right after a tap).
   const built = useRef<{ key: string; files: { blob: Blob; name: string }[] } | null>(null)
-  const settingsKey = `${zoom}|${off.x}|${off.y}|${sizeId}|${bg}|${paper}|${copies}`
+  const settingsKey = `${zoom}|${off.x}|${off.y}|${sizeId}|${paper}|${copies}`
 
   const generate = async (format: 'pdf' | 'jpg') => {
     if (!src) return
@@ -354,12 +353,6 @@ export function IdPhotoScreen({ file }: { file: File }) {
             <button key={s.id} className={`chip ${s.id === sizeId ? 'on' : ''}`} onClick={() => setSizeId(s.id)}>
               {t(s.label)} · {s.mm[0]}×{s.mm[1]}mm
             </button>
-          ))}
-        </div>
-        <div className="row gap">
-          <span className="muted">{t('fillColor')}</span>
-          {['#ffffff', '#4a90e2', '#d0021b', '#e8e8e8'].map((c) => (
-            <button key={c} className={`swatch ${bg === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setBg(c)} aria-label={c} />
           ))}
         </div>
         <div className="row gap">

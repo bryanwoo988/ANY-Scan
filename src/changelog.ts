@@ -10,6 +10,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.16.1',
+    notes: {
+      en: ['ID Photo: removed the Fill colour option. It only coloured empty space, not the photo background, so it looked like it did nothing'],
+      zh: ['证件照：拿掉了“底色”选项。它只会填空白处，不会换照片背景，按了看起来像没反应'],
+      ms: ['Foto Pasport: pilihan warna Isi dibuang. Ia hanya mewarnakan ruang kosong, bukan latar foto, jadi nampak seperti tidak berfungsi'],
+    },
+  },
+  {
     version: '1.16.0',
     notes: {
       en: [
