@@ -13,7 +13,7 @@ It's a web app (PWA). Open it in Safari or Chrome and add it to your home screen
 | Area | Tools |
 |---|---|
 | Scan | Smart Scan (finds the paper edges automatically, lets you drag the corners, flattens the perspective), multi-page scanning, filters (Magic / Enhance / Grayscale / B&W), rotate |
-| ID | ID Card (front and back on one A4 page at real card size), ID Photo (Malaysia passport 35×50, 35×45, US 2×2, China visa, 1″, 2″, plus a 4R print sheet) |
+| ID | ID Card (front and back on one A4 page at real card size), ID Photo (Malaysia passport 35×50, 35×45, US 2×2, China visa, 1″, 2″, with your choice of copies on an A4 or 4R sheet, made straight into a PDF or photo at actual size) |
 | Text | Extract Text (on-device OCR for English, Malay, Simplified and Traditional Chinese), To Word (.docx), copy, .txt |
 | QR code | Scan QR with the camera or from a photo; create QR codes for URL, text, Wi-Fi, contact (vCard), phone, email and SMS; colours, error correction, history |
 | Convert | PDF, JPG images, long image, Word |

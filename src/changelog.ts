@@ -10,6 +10,23 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.16.0',
+    notes: {
+      en: [
+        'ID Photo: choose how many copies you need (at least 1) and A4 or 4R paper. One copy sits in the middle of the page, ready to cut out for a form',
+        'ID Photo: new Make PDF and Make photo buttons create the print file straight away, at actual size. Print at 100% / actual size',
+      ],
+      zh: [
+        '证件照：可以自己填要几张（最少 1 张），并选 A4 或 4R 纸。1 张时会放在页面正中，方便剪下来贴申请表',
+        '证件照：新增“生成 PDF”和“生成照片”按钮，直接按实际尺寸生成打印文件。打印时请选 100% / 实际大小',
+      ],
+      ms: [
+        'Foto Pasport: pilih bilangan salinan (sekurang-kurangnya 1) dan kertas A4 atau 4R. Satu salinan diletakkan di tengah halaman, sedia untuk digunting bagi borang',
+        'Foto Pasport: butang baharu Jana PDF dan Jana foto terus menghasilkan fail cetakan mengikut saiz sebenar. Cetak pada 100% / saiz sebenar',
+      ],
+    },
+  },
+  {
     version: '1.15.1',
     notes: {
       en: [

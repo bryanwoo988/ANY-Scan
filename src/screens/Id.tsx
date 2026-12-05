@@ -3,6 +3,9 @@ import { CropEditor } from '../components/CropEditor'
 import { Icon } from '../components/Icon'
 import { Empty, Screen } from '../components/ui'
 import { createDoc, defaultDocName } from '../lib/db'
+import { safeFileName } from '../lib/export'
+import { clampCopies, grid, layoutSheets, MAX_COPIES, PAPERS, type Paper } from '../lib/idphoto'
+import { shareOrDownload } from '../lib/share'
 import { applyFilter, blobToCanvas, canvasToBlob, createCanvas, ctx2d, fullQuad, rotateCanvas, rotateQuad, warpPerspective, type Quad } from '../lib/image'
 import { detectDocument } from '../lib/detect'
 import { useApp } from '../state'
@@ -157,6 +160,9 @@ export function IdPhotoScreen({ file }: { file: File }) {
   const [zoom, setZoom] = useState(1)
   const [off, setOff] = useState({ x: 0, y: 0 }) // centre offset in source px
   const [bg, setBg] = useState('#ffffff')
+  const [paper, setPaper] = useState<Paper>('a4')
+  const [copies, setCopies] = useState(1)
+  const [copiesText, setCopiesText] = useState('1')
   const stageRef = useRef<HTMLDivElement>(null)
   const prevRef = useRef<HTMLCanvasElement>(null)
   const drag = useRef<{ x: number; y: number; off: { x: number; y: number } } | null>(null)
@@ -203,41 +209,95 @@ export function IdPhotoScreen({ file }: { file: File }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, zoom, off, sizeId, bg])
 
+  /** One 300 dpi canvas per sheet, with the copies at actual size and a faint outline to cut along. */
+  const renderSheets = (): HTMLCanvasElement[] => {
+    const dpmm = 300 / 25.4
+    const single = render(Math.round(size.mm[0] * dpmm))
+    const [pw, ph] = PAPERS[paper].mm
+    return layoutSheets(paper, size.mm, copies).map((spots) => {
+      const sheet = createCanvas(Math.round(pw * dpmm), Math.round(ph * dpmm))
+      const ctx = ctx2d(sheet)
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, sheet.width, sheet.height)
+      ctx.strokeStyle = '#cccccc'
+      ctx.lineWidth = 2
+      for (const { x, y } of spots) {
+        const px = Math.round(x * dpmm)
+        const py = Math.round(y * dpmm)
+        ctx.drawImage(single, px, py, single.width, single.height)
+        ctx.strokeRect(px - 1, py - 1, single.width + 2, single.height + 2)
+      }
+      return sheet
+    })
+  }
+
+  // Built files are kept so that a second tap can share them (iOS only opens the share sheet right after a tap).
+  const built = useRef<{ key: string; files: { blob: Blob; name: string }[] } | null>(null)
+  const settingsKey = `${zoom}|${off.x}|${off.y}|${sizeId}|${bg}|${paper}|${copies}`
+
+  const generate = async (format: 'pdf' | 'jpg') => {
+    if (!src) return
+    const key = `${format}|${settingsKey}`
+    if (built.current?.key !== key) {
+      setBusy({ text: t('generating') })
+      try {
+        const sheets = renderSheets()
+        const blobs = await Promise.all(sheets.map((c) => canvasToBlob(c, 'image/jpeg', 0.95)))
+        const base = safeFileName(`${t('tool.idPhoto')} ${size.mm[0]}x${size.mm[1]}mm x${copies}`)
+        let files: { blob: Blob; name: string }[]
+        if (format === 'pdf') {
+          const { PDFDocument } = await import('@cantoo/pdf-lib')
+          const pdf = await PDFDocument.create()
+          pdf.setProducer('AnyScan')
+          pdf.setCreator('AnyScan')
+          const [wPt, hPt] = PAPERS[paper].mm.map((mm) => (mm / 25.4) * 72)
+          for (const b of blobs) {
+            const img = await pdf.embedJpg(new Uint8Array(await b.arrayBuffer()))
+            pdf.addPage([wPt, hPt]).drawImage(img, { x: 0, y: 0, width: wPt, height: hPt })
+          }
+          files = [{ blob: new Blob([(await pdf.save()) as BlobPart], { type: 'application/pdf' }), name: `${base}.pdf` }]
+        } else {
+          files = blobs.map((blob, i) => ({ blob, name: blobs.length > 1 ? `${base}_${i + 1}.jpg` : `${base}.jpg` }))
+        }
+        built.current = { key, files }
+      } catch (e) {
+        console.error(e)
+        toast(t('exportFailed'))
+        return
+      } finally {
+        setBusy(null)
+      }
+    }
+    await shareOrDownload(built.current.files, t('tool.idPhoto')).catch(() => toast(t('tapShareAgain')))
+  }
+
   const save = async () => {
     if (!src) return
     setBusy({ text: t('saving') })
     try {
       const dpmm = 300 / 25.4
       const single = render(Math.round(size.mm[0] * dpmm))
-      // 4R (4x6 inch) print sheet with as many copies as fit, 2 mm gaps.
-      const sheet = createCanvas(6 * 300, 4 * 300)
-      const sctx = ctx2d(sheet)
-      sctx.fillStyle = '#fff'
-      sctx.fillRect(0, 0, sheet.width, sheet.height)
-      const gap = 2 * dpmm
-      const cols = Math.floor((sheet.width - gap) / (single.width + gap))
-      const rows = Math.floor((sheet.height - gap) / (single.height + gap))
-      const x0 = (sheet.width - (cols * single.width + (cols - 1) * gap)) / 2
-      const y0 = (sheet.height - (rows * single.height + (rows - 1) * gap)) / 2
-      sctx.strokeStyle = '#cccccc'
-      for (let r = 0; r < rows; r++)
-        for (let c = 0; c < cols; c++) {
-          const x = x0 + c * (single.width + gap)
-          const y = y0 + r * (single.height + gap)
-          sctx.drawImage(single, x, y)
-          sctx.strokeRect(x, y, single.width, single.height)
-        }
-      const pages = [
-        { blob: await canvasToBlob(single, 'image/jpeg', 0.95), w: single.width, h: single.height },
-        { blob: await canvasToBlob(sheet, 'image/jpeg', 0.95), w: sheet.width, h: sheet.height },
-      ]
+      const pages = [{ blob: await canvasToBlob(single, 'image/jpeg', 0.95), w: single.width, h: single.height }]
+      for (const sheet of renderSheets()) pages.push({ blob: await canvasToBlob(sheet, 'image/jpeg', 0.95), w: sheet.width, h: sheet.height })
       const d = await createDoc(defaultDocName(t('tool.idPhoto')), pages)
       toast(t('saved'))
       replace('doc', { id: d.id })
+    } catch (e) {
+      console.error(e)
+      toast(t('saveFailed'))
     } finally {
       setBusy(null)
     }
   }
+
+  const setCount = (n: number) => {
+    const c = clampCopies(n)
+    setCopies(c)
+    setCopiesText(String(c))
+  }
+  const { cols, rows } = grid(paper, size.mm)
+  const perSheet = cols * rows
+  const sheetCount = Math.ceil(copies / perSheet)
 
   if (!src) return <Screen title={t('tool.idPhoto')}>{<Empty icon="idphoto" text={t('processing')} />}</Screen>
 
@@ -245,9 +305,19 @@ export function IdPhotoScreen({ file }: { file: File }) {
     <Screen
       title={t('tool.idPhoto')}
       footer={
-        <button className="btn primary block" onClick={save}>
-          <Icon name="check" /> {t('save')}
-        </button>
+        <div className="footer-actions">
+          <div className="row gap">
+            <button className="btn primary grow" onClick={() => generate('pdf')}>
+              <Icon name="pdf" /> {t('idPhotoMakePdf')}
+            </button>
+            <button className="btn soft grow" onClick={() => generate('jpg')}>
+              <Icon name="image" /> {t('idPhotoMakeJpg')}
+            </button>
+          </div>
+          <button className="btn soft block" onClick={save}>
+            <Icon name="check" /> {t('idPhotoSaveToApp')}
+          </button>
+        </div>
       }
     >
       <div className="pad stack">
@@ -292,6 +362,40 @@ export function IdPhotoScreen({ file }: { file: File }) {
             <button key={c} className={`swatch ${bg === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setBg(c)} aria-label={c} />
           ))}
         </div>
+        <div className="row gap">
+          <span className="muted">{t('paper')}</span>
+          <div className="chip-row">
+            {(['a4', '4r'] as const).map((p) => (
+              <button key={p} className={`chip ${paper === p ? 'on' : ''}`} onClick={() => setPaper(p)}>
+                {p === 'a4' ? 'A4' : '4R (6×4")'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="row gap">
+          <span className="muted">{t('copies')}</span>
+          <div className="stepper">
+            <button className="btn soft" aria-label="−" disabled={copies <= 1} onClick={() => setCount(copies - 1)}>
+              −
+            </button>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={MAX_COPIES}
+              value={copiesText}
+              onChange={(e) => {
+                setCopiesText(e.target.value)
+                if (e.target.value !== '') setCopies(clampCopies(+e.target.value))
+              }}
+              onBlur={() => setCopiesText(String(copies))}
+            />
+            <button className="btn soft" aria-label="+" disabled={copies >= MAX_COPIES} onClick={() => setCount(copies + 1)}>
+              +
+            </button>
+          </div>
+        </div>
+        <p className="muted small">{t('idPhotoLayout', { n: perSheet, sheets: sheetCount })}</p>
         <p className="muted small">{t('idPhotoNote')}</p>
       </div>
     </Screen>
