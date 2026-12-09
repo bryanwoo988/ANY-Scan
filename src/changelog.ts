@@ -10,6 +10,26 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.16.2',
+    notes: {
+      en: [
+        'ID Photo: many copies no longer risk failing on iPhone. Sheets are now made one at a time, so 99 copies uses about as much memory as one sheet',
+        'ID Photo: PDFs with many sheets are much smaller (99 US-size copies on 4R: 2.5 MB → 0.1 MB) and are made about 3× faster',
+        'ID Photo: dragging the photo is smoother, and typing a number above 99 now shows 99',
+      ],
+      zh: [
+        '证件照：张数很多时，iPhone 不会再生成失败。现在一页一页生成，99 张跟 1 页用的内存差不多',
+        '证件照：页数多的 PDF 小很多（4R 排 99 张美国尺寸：2.5 MB → 0.1 MB），生成速度约快 3 倍',
+        '证件照：拖动照片更顺；张数填超过 99 会直接显示 99',
+      ],
+      ms: [
+        'Foto Pasport: banyak salinan tidak lagi berisiko gagal pada iPhone. Helaian kini dijana satu demi satu, jadi 99 salinan menggunakan memori lebih kurang sama dengan satu helaian',
+        'Foto Pasport: PDF dengan banyak helaian jauh lebih kecil (99 salinan saiz AS pada 4R: 2.5 MB → 0.1 MB) dan dijana kira-kira 3× lebih pantas',
+        'Foto Pasport: menyeret foto lebih lancar, dan menaip nombor melebihi 99 kini menunjukkan 99',
+      ],
+    },
+  },
+  {
     version: '1.16.1',
     notes: {
       en: ['ID Photo: removed the Fill colour option. It only coloured empty space, not the photo background, so it looked like it did nothing'],

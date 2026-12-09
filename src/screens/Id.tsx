@@ -186,10 +186,14 @@ export function IdPhotoScreen({ file }: { file: File }) {
     return { x: src.width / 2 - w / 2 + off.x, y: src.height / 2 - h / 2 + off.y, w, h }
   }
 
-  const render = (outW: number): HTMLCanvasElement => {
+  /** Draws the framed photo into `c`, resizing it to `outW` wide. */
+  const drawView = (c: HTMLCanvasElement, outW: number): HTMLCanvasElement => {
     const v = view()
     const outH = Math.round(outW / ratio)
-    const c = createCanvas(outW, outH)
+    if (c.width !== outW || c.height !== outH) {
+      c.width = outW
+      c.height = outH
+    }
     const ctx = ctx2d(c)
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, outW, outH)
@@ -197,37 +201,52 @@ export function IdPhotoScreen({ file }: { file: File }) {
     ctx.drawImage(src!, v.x, v.y, v.w, v.h, 0, 0, outW, outH)
     return c
   }
+  const render = (outW: number) => drawView(createCanvas(1, 1), outW)
 
   useEffect(() => {
     const pc = prevRef.current
     if (!pc || !src) return
-    const r = render(600)
-    pc.width = r.width
-    pc.height = r.height
-    ctx2d(pc).drawImage(r, 0, 0)
+    // At most one redraw per screen frame while dragging (pointer events can arrive at 120 Hz).
+    const id = requestAnimationFrame(() => drawView(pc, 600))
+    return () => cancelAnimationFrame(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, zoom, off, sizeId])
 
-  /** One 300 dpi canvas per sheet, with the copies at actual size and a faint outline to cut along. */
-  const renderSheets = (): HTMLCanvasElement[] => {
-    const dpmm = 300 / 25.4
-    const single = render(Math.round(size.mm[0] * dpmm))
-    const [pw, ph] = PAPERS[paper].mm
-    return layoutSheets(paper, size.mm, copies).map((spots) => {
-      const sheet = createCanvas(Math.round(pw * dpmm), Math.round(ph * dpmm))
-      const ctx = ctx2d(sheet)
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(0, 0, sheet.width, sheet.height)
-      ctx.strokeStyle = '#cccccc'
-      ctx.lineWidth = 2
-      for (const { x, y } of spots) {
-        const px = Math.round(x * dpmm)
-        const py = Math.round(y * dpmm)
-        ctx.drawImage(single, px, py, single.width, single.height)
-        ctx.strokeRect(px - 1, py - 1, single.width + 2, single.height + 2)
+  const DPMM = 300 / 25.4
+  const renderSingle = () => render(Math.round(size.mm[0] * DPMM))
+
+  /**
+   * One 300 dpi JPEG per sheet, with the copies at actual size and a faint outline to cut along. Sheets are drawn
+   * one at a time, and every full sheet is the same, so at most two are ever drawn: 99 copies on 4R paper is 50
+   * sheets, which held as canvases at once would pass the canvas memory limit on iPhone.
+   */
+  const sheetBlobs = async (single: HTMLCanvasElement): Promise<{ blobs: Blob[]; w: number; h: number }> => {
+    const w = Math.round(PAPERS[paper].mm[0] * DPMM)
+    const h = Math.round(PAPERS[paper].mm[1] * DPMM)
+    const byCount = new Map<number, Blob>()
+    const blobs: Blob[] = []
+    for (const spots of layoutSheets(paper, size.mm, copies)) {
+      let blob = byCount.get(spots.length)
+      if (!blob) {
+        const sheet = createCanvas(w, h)
+        const ctx = ctx2d(sheet)
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(0, 0, w, h)
+        ctx.strokeStyle = '#cccccc'
+        ctx.lineWidth = 2
+        for (const { x, y } of spots) {
+          const px = Math.round(x * DPMM)
+          const py = Math.round(y * DPMM)
+          ctx.drawImage(single, px, py)
+          ctx.strokeRect(px - 1, py - 1, single.width + 2, single.height + 2)
+        }
+        blob = await canvasToBlob(sheet, 'image/jpeg', 0.95)
+        sheet.width = sheet.height = 0 // frees the memory now on iOS, rather than at garbage collection
+        byCount.set(spots.length, blob)
       }
-      return sheet
-    })
+      blobs.push(blob)
+    }
+    return { blobs, w, h }
   }
 
   // Built files are kept so that a second tap can share them (iOS only opens the share sheet right after a tap).
@@ -240,8 +259,7 @@ export function IdPhotoScreen({ file }: { file: File }) {
     if (built.current?.key !== key) {
       setBusy({ text: t('generating') })
       try {
-        const sheets = renderSheets()
-        const blobs = await Promise.all(sheets.map((c) => canvasToBlob(c, 'image/jpeg', 0.95)))
+        const { blobs } = await sheetBlobs(renderSingle())
         const base = safeFileName(`${t('tool.idPhoto')} ${size.mm[0]}x${size.mm[1]}mm x${copies}`)
         let files: { blob: Blob; name: string }[]
         if (format === 'pdf') {
@@ -250,8 +268,11 @@ export function IdPhotoScreen({ file }: { file: File }) {
           pdf.setProducer('AnyScan')
           pdf.setCreator('AnyScan')
           const [wPt, hPt] = PAPERS[paper].mm.map((mm) => (mm / 25.4) * 72)
+          // Identical sheets share one embedded image, so 50 sheets cost little more than one.
+          const images = new Map<Blob, Awaited<ReturnType<typeof pdf.embedJpg>>>()
           for (const b of blobs) {
-            const img = await pdf.embedJpg(new Uint8Array(await b.arrayBuffer()))
+            let img = images.get(b)
+            if (!img) images.set(b, (img = await pdf.embedJpg(new Uint8Array(await b.arrayBuffer()))))
             pdf.addPage([wPt, hPt]).drawImage(img, { x: 0, y: 0, width: wPt, height: hPt })
           }
           files = [{ blob: new Blob([(await pdf.save()) as BlobPart], { type: 'application/pdf' }), name: `${base}.pdf` }]
@@ -267,17 +288,16 @@ export function IdPhotoScreen({ file }: { file: File }) {
         setBusy(null)
       }
     }
-    await shareOrDownload(built.current.files, t('tool.idPhoto')).catch(() => toast(t('tapShareAgain')))
+    await shareOrDownload(built.current.files, t('tool.idPhoto')).catch(() => toast(t('idPhotoTapAgain')))
   }
 
   const save = async () => {
     if (!src) return
     setBusy({ text: t('saving') })
     try {
-      const dpmm = 300 / 25.4
-      const single = render(Math.round(size.mm[0] * dpmm))
-      const pages = [{ blob: await canvasToBlob(single, 'image/jpeg', 0.95), w: single.width, h: single.height }]
-      for (const sheet of renderSheets()) pages.push({ blob: await canvasToBlob(sheet, 'image/jpeg', 0.95), w: sheet.width, h: sheet.height })
+      const single = renderSingle()
+      const { blobs, w, h } = await sheetBlobs(single)
+      const pages = [{ blob: await canvasToBlob(single, 'image/jpeg', 0.95), w: single.width, h: single.height }, ...blobs.map((blob) => ({ blob, w, h }))]
       const d = await createDoc(defaultDocName(t('tool.idPhoto')), pages)
       toast(t('saved'))
       replace('doc', { id: d.id })
@@ -337,6 +357,7 @@ export function IdPhotoScreen({ file }: { file: File }) {
             setOff({ x: d.off.x - (e.clientX - d.x) * k, y: d.off.y - (e.clientY - d.y) * k })
           }}
           onPointerUp={() => (drag.current = null)}
+          onPointerCancel={() => (drag.current = null)}
         >
           <canvas ref={prevRef} />
           <svg className="face-guide" viewBox="0 0 100 140" preserveAspectRatio="none">
@@ -378,8 +399,11 @@ export function IdPhotoScreen({ file }: { file: File }) {
               max={MAX_COPIES}
               value={copiesText}
               onChange={(e) => {
-                setCopiesText(e.target.value)
-                if (e.target.value !== '') setCopies(clampCopies(+e.target.value))
+                const v = e.target.value
+                if (v === '') return setCopiesText(v)
+                const n = clampCopies(+v)
+                setCopies(n)
+                setCopiesText(+v > MAX_COPIES ? String(n) : v)
               }}
               onBlur={() => setCopiesText(String(copies))}
             />
