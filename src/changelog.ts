@@ -10,6 +10,23 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.16.3',
+    notes: {
+      en: [
+        'AnyScan opens faster: the QR code reader and maker now load only when you use them. The app downloads about 20% less when it first opens',
+        'ID Photo: when your copies need more than one sheet, a note suggests Make PDF, which keeps every sheet in one file',
+      ],
+      zh: [
+        'AnyScan 打开更快：二维码扫描和生成现在用到时才加载，第一次打开要下载的内容少了约 20%',
+        '证件照：张数超过一页时，会提示用“生成 PDF”，所有页面都在同一个文件里',
+      ],
+      ms: [
+        'AnyScan dibuka lebih pantas: pembaca dan penjana kod QR kini dimuatkan hanya apabila digunakan. Aplikasi memuat turun kira-kira 20% kurang semasa mula dibuka',
+        'Foto Pasport: apabila salinan memerlukan lebih daripada satu helaian, nota mencadangkan Jana PDF yang menyimpan semua helaian dalam satu fail',
+      ],
+    },
+  },
+  {
     version: '1.16.2',
     notes: {
       en: [

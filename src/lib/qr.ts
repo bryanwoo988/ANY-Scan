@@ -1,6 +1,4 @@
 // QR code content builders/parsers, generation and decoding.
-import QRCode from 'qrcode'
-import jsQR from 'jsqr'
 
 export type QrKind = 'text' | 'url' | 'wifi' | 'contact' | 'phone' | 'email' | 'sms'
 
@@ -123,6 +121,8 @@ export interface QrStyle {
 }
 
 export async function renderQr(canvas: HTMLCanvasElement, text: string, style: QrStyle, size = 720): Promise<void> {
+  // Loaded on demand, like pdf-lib: neither QR library is needed to open the app.
+  const QRCode = (await import('qrcode')).default
   await QRCode.toCanvas(canvas, text || ' ', {
     width: size,
     margin: 2,
@@ -159,6 +159,7 @@ export async function decodeCanvas(c: HTMLCanvasElement): Promise<string | null>
   const ctx = c.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
   const img = ctx.getImageData(0, 0, c.width, c.height)
+  const jsQR = (await import('jsqr')).default
   const res = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' })
   return res?.data ?? null
 }

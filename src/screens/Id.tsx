@@ -413,6 +413,7 @@ export function IdPhotoScreen({ file }: { file: File }) {
           </div>
         </div>
         <p className="muted small">{t('idPhotoLayout', { n: perSheet, sheets: sheetCount })}</p>
+        {sheetCount > 1 && <p className="muted small">{t('idPhotoManySheets')}</p>}
         <p className="muted small">{t('idPhotoNote')}</p>
       </div>
     </Screen>
